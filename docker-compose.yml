@@ -1,0 +1,42 @@
+services:
+  runner-base:
+    image: ctxrunner:base
+    build:
+      context: .
+      dockerfile: images/base/Dockerfile
+      args:
+        RUNNER_VERSION: ${RUNNER_VERSION:?Set RUNNER_VERSION in .env}
+        RUNNER_SHA256: ${RUNNER_SHA256:?Set RUNNER_SHA256 in .env}
+
+  manager:
+    image: ctxrunner/manager:dev
+    build:
+      context: .
+      dockerfile: Dockerfile.manager
+    env_file:
+      - .env
+    environment:
+      RUNNER_IMAGE: ${RUNNER_IMAGE:-ctxrunner:base}
+      SECRET_DIR: ${HOST_SECRET_DIR:?Set HOST_SECRET_DIR to an absolute host path}
+    group_add:
+      - "${DOCKER_GID:?Set DOCKER_GID to the host docker socket group ID}"
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      # HIGH PRIVILEGE: manager can control the host Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Must be the same host path seen by the Docker daemon and the manager container.
+      - ${HOST_SECRET_DIR:?Set HOST_SECRET_DIR to an absolute host path}:${HOST_SECRET_DIR:?Set HOST_SECRET_DIR to an absolute host path}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
