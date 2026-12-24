@@ -1,0 +1,6 @@
+.git
+.github
+.env
+var
+*.md
+**/*_test.go
